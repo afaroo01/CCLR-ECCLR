@@ -83,6 +83,9 @@ class TrainConfig:
     label_smoothing: float = 0.0
     amp: bool = False
     grad_clip_norm: float | None = None
+    # Diagnostic only: evaluate the target set after every epoch and log it in history.csv.
+    # Never used for early stopping, checkpointing or any other choice.
+    track_target: bool = False
     optimizer: OptimizerConfig = field(default_factory=OptimizerConfig)
     scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
     early_stopping: EarlyStoppingConfig = field(default_factory=EarlyStoppingConfig)

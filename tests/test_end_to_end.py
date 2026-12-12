@@ -47,3 +47,39 @@ def test_vit_cutmix_and_episodic_meta_training(load):
               "xai.enabled=false")
     summary = ExperimentRunner(fs, seeds=[0]).run()
     assert summary["train/epochs_run"]["mean"] == 1
+
+
+def test_track_target_logs_pd_every_epoch(load, tmp_path):
+    """Early-stopping diagnostic: patience 0 runs every epoch and logs target metrics."""
+    import csv
+    import subprocess
+    import sys
+
+    root = tmp_path / "esdiag"
+    for rel, name in (("experiments/supervised/exp1_efficientnet_autoaugment.yaml", "exp1_eff"),
+                      ("experiments/supervised/exp5_vit_autoaugment.yaml", "exp5_vit")):
+        extra = ["data.image_size=224"] if "vit" in name else []
+        cfg = load(rel, f"name={name}", f"output_dir={root}", "train.epochs=3",
+                   "train.early_stopping.patience=0", "train.track_target=true",
+                   "xai.enabled=false", *extra)
+        ExperimentRunner(cfg, seeds=[0, 1]).run()
+        with open(root / name / "seed_0" / "history.csv", newline="") as f:
+            rows = list(csv.DictReader(f))
+        assert len(rows) == 3
+        assert all(r["target_acc"] not in ("", None) for r in rows)
+        assert all(0.0 <= float(r["target_macro_f1"]) <= 1.0 for r in rows)
+
+    out = subprocess.run([sys.executable, "scripts/es_diagnostic_summary.py", str(root)],
+                         capture_output=True, text=True, check=True)
+    assert "Current rule" in out.stdout
+    assert (root / "comparison" / "es_diagnostic.md").is_file()
+
+
+def test_pv_fewshot_configs_load(load):
+    for k in (5, 10):
+        for short, exp in (("efficientnet", "exp1_efficientnet_autoaugment"),
+                           ("vit", "exp5_vit_autoaugment")):
+            cfg = load(f"experiments/fewshot/pv_{short}_{k}shot.yaml")
+            assert cfg.data.source == "plantvillage"
+            assert cfg.fewshot.n_shot == k
+            assert exp in cfg.model.checkpoint

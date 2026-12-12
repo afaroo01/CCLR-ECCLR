@@ -162,6 +162,9 @@ class Experiment(ABC):
             checkpoint_path=self.run_dir / "checkpoints" / "best.pt",
             amp=tc.amp,
             grad_clip_norm=tc.grad_clip_norm,
+            track_loader=(
+                self.datamodule.loader("target", shuffle=False) if tc.track_target else None
+            ),
         )
         history = trainer.fit(train_loader, val_loader)
         save_csv(history.as_rows(), self.run_dir / "history.csv")

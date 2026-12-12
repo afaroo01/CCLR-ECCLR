@@ -114,6 +114,7 @@ deviation. On Windows, `scripts/*.bat` run each block end to end from the reposi
 | Supervised results (Table 6) | `scripts\run_all.bat`, or `plantdisease run configs/experiments/supervised/<exp>.yaml` per experiment |
 | Clean PlantDoc evaluation | `scripts\eval_clean_plantdoc.bat` then `python scripts/clean_pd_compare.py` |
 | Few-shot evaluation (Tables 7 and 8) | `plantdisease run configs/experiments/fewshot/<config>.yaml` after the matching supervised run (frozen backbone, 1,000 episodes) |
+| Early stopping diagnostic (Supplementary S15) | `plantdisease run <exp1 or exp5 config> --set output_dir=outputs_esdiag train.early_stopping.patience=0 train.track_target=true`, then `python scripts/es_diagnostic_summary.py` |
 | Statistical tests (Welch, Holm, Hedges' g) | `python scripts/stats_tests.py` |
 | Background-swap analysis and size-matched ECCLR (Table 11) | `scripts\run_background_swap.bat` |
 | ECCLR component ablation (Table 11) | `scripts\run_ecclr_ablation.bat` |

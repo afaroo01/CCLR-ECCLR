@@ -28,6 +28,10 @@ class EpochRecord:
     epoch_time_s: float
     ram_peak_mb: float
     gpu_peak_mb: float | None = None
+    # Filled only when a tracking loader is given (diagnostic; never used for selection)
+    target_loss: float | None = None
+    target_acc: float | None = None
+    target_macro_f1: float | None = None
 
 
 @dataclass
@@ -81,6 +85,7 @@ class Trainer:
         amp: bool = False,
         grad_clip_norm: float | None = None,
         progress: bool = True,
+        track_loader: DataLoader | None = None,
     ) -> None:
         if monitor not in ("val_loss", "val_acc"):
             raise ValueError(f"monitor must be 'val_loss' or 'val_acc', got {monitor!r}")
@@ -99,6 +104,7 @@ class Trainer:
         self.scaler = torch.amp.GradScaler(device.type, enabled=self.amp)
         self.grad_clip_norm = grad_clip_norm
         self.progress = progress
+        self.track_loader = track_loader
         self.log = get_logger()
 
     def _train_one_epoch(self, loader: DataLoader, epoch: int) -> dict[str, float]:
@@ -146,6 +152,11 @@ class Trainer:
                     ram_peak_mb=epoch_monitor.usage.ram_peak_mb,
                     gpu_peak_mb=epoch_monitor.usage.gpu_peak_allocated_mb,
                 )
+                if self.track_loader is not None:
+                    tgt = self.evaluator.evaluate(self.model, self.track_loader, desc="target")
+                    record.target_loss = tgt.loss
+                    record.target_acc = tgt.accuracy
+                    record.target_macro_f1 = _macro_f1(tgt.y_true, tgt.y_pred)
                 history.records.append(record)
 
                 if not (math.isfinite(record.train_loss) and math.isfinite(record.val_loss)):
@@ -180,3 +191,18 @@ class Trainer:
             state = torch.load(self.checkpoint_path, map_location=self.device, weights_only=True)
             self.model.load_state_dict(state)
             self.log.info("Restored best weights from %s", self.checkpoint_path)
+
+
+def _macro_f1(y_true, y_pred) -> float:
+    """Macro F1 over the classes present in ``y_true`` or ``y_pred``."""
+    import numpy as np
+
+    labels = np.union1d(y_true, y_pred)
+    f1s = []
+    for c in labels:
+        tp = np.sum((y_pred == c) & (y_true == c))
+        fp = np.sum((y_pred == c) & (y_true != c))
+        fn = np.sum((y_pred != c) & (y_true == c))
+        denom = 2 * tp + fp + fn
+        f1s.append(2 * tp / denom if denom else 0.0)
+    return float(np.mean(f1s)) if f1s else 0.0
